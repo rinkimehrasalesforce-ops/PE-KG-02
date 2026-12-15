@@ -1,0 +1,1126 @@
+{
+  "datasets": [
+    {
+      "name": "kavach_claims",
+      "displayName": "Kavach Claims",
+      "config": {
+        "source": "SELECT\n  f.claim_no,\n  f.policy_no,\n  f.loss_date,\n  f.intimation_date,\n  DATE_TRUNC('month', f.intimation_date) AS intimation_month,\n  f.loss_type,\n  f.loss_city,\n  f.status,\n  f.claimed_amount_inr,\n  f.approved_amount_inr,\n  f.settled_amount_inr,\n  f.incurred_amount_inr,\n  f.days_intimation_to_settlement,\n  f.latest_estimate_total_inr,\n  f.product,\n  f.channel,\n  f.zone,\n  f.policy_in_force_on_loss_date,\n  f.surveyor_id,\n  g.garage_name,\n  g.network_status,\n  CASE WHEN f.status IN ('Approved', 'Settled')\n         AND f.latest_estimate_total_inr IS NOT NULL\n         AND coalesce(f.approved_amount_inr, f.settled_amount_inr) > 0\n       THEN f.latest_estimate_total_inr / coalesce(f.approved_amount_inr, f.settled_amount_inr)\n  END AS est_to_approved_ratio\nFROM kavach_exam.gold.fact_claims f LEFT JOIN kavach_exam.gold.dim_garage g\n  ON f.garage_id = g.garage_id\n",
+        "measures": [
+          {
+            "name": "claim_count",
+            "expr": "COUNT(1)"
+          },
+          {
+            "name": "claimed_amount",
+            "expr": "SUM(claimed_amount_inr)"
+          },
+          {
+            "name": "approved_or_settled_amount",
+            "expr": "SUM(coalesce(approved_amount_inr, settled_amount_inr))"
+          },
+          {
+            "name": "incurred_amount",
+            "expr": "SUM(incurred_amount_inr)"
+          },
+          {
+            "name": "estimate_total",
+            "expr": "SUM(latest_estimate_total_inr)"
+          },
+          {
+            "name": "median_days_to_settlement",
+            "expr": "median(days_intimation_to_settlement)"
+          },
+          {
+            "name": "avg_estimate_to_approved_ratio",
+            "expr": "avg(est_to_approved_ratio)"
+          }
+        ],
+        "version": "1.1",
+        "comment": "Kavach motor claims, one row per claim, attributed to the zone, product and channel of the policy current version",
+        "dimensions": [
+          {
+            "name": "claim_no",
+            "expr": "claim_no"
+          },
+          {
+            "name": "policy_no",
+            "expr": "policy_no"
+          },
+          {
+            "name": "loss_date",
+            "expr": "loss_date"
+          },
+          {
+            "name": "intimation_date",
+            "expr": "intimation_date"
+          },
+          {
+            "name": "intimation_month",
+            "expr": "DATE_TRUNC('month', intimation_date)"
+          },
+          {
+            "name": "loss_type",
+            "expr": "loss_type"
+          },
+          {
+            "name": "status",
+            "expr": "status"
+          },
+          {
+            "name": "zone",
+            "expr": "zone"
+          },
+          {
+            "name": "product",
+            "expr": "product"
+          },
+          {
+            "name": "channel",
+            "expr": "channel"
+          },
+          {
+            "name": "garage_name",
+            "expr": "garage_name"
+          },
+          {
+            "name": "network_status",
+            "expr": "network_status"
+          },
+          {
+            "name": "policy_in_force_on_loss_date",
+            "expr": "policy_in_force_on_loss_date"
+          }
+        ]
+      }
+    },
+    {
+      "name": "kavach_ratios",
+      "displayName": "Kavach Loss Ratio and Claim Frequency",
+      "config": {
+        "source": "WITH clm AS (\n  SELECT zone, product, channel, COUNT(1) AS n_claims, SUM(incurred_amount_inr) AS incurred\n  FROM kavach_exam.gold.fact_claims\n  GROUP BY zone, product, channel\n), prem AS (\n  SELECT b.zone, p.product, p.channel, COUNT(1) AS n_policies, SUM(p.premium_inr) AS premium\n  FROM kavach_exam.gold.dim_policy p\n  JOIN kavach_exam.gold.dim_branch b ON p.branch_code = b.branch_code\n  WHERE p.is_current\n  GROUP BY b.zone, p.product, p.channel\n) SELECT\n  coalesce(c.zone, p.zone) AS zone,\n  coalesce(c.product, p.product) AS product,\n  coalesce(c.channel, p.channel) AS channel,\n  coalesce(c.n_claims, 0) AS n_claims,\n  coalesce(c.incurred, 0.0) AS incurred,\n  coalesce(p.n_policies, 0) AS n_policies,\n  coalesce(p.premium, 0.0) AS premium\nFROM clm c FULL OUTER JOIN prem p\n  ON c.zone = p.zone AND c.product = p.product AND c.channel = p.channel\n",
+        "measures": [
+          {
+            "name": "loss_ratio",
+            "expr": "SUM(incurred) / SUM(premium)"
+          },
+          {
+            "name": "claim_frequency",
+            "expr": "SUM(n_claims) / SUM(n_policies)"
+          },
+          {
+            "name": "incurred_amount",
+            "expr": "SUM(incurred)"
+          },
+          {
+            "name": "gross_written_premium",
+            "expr": "SUM(premium)"
+          },
+          {
+            "name": "claim_count",
+            "expr": "SUM(n_claims)"
+          },
+          {
+            "name": "policy_count",
+            "expr": "SUM(n_policies)"
+          }
+        ],
+        "version": "1.1",
+        "comment": "Loss ratio and claim frequency by zone, product and channel. Claims and premium are attributed to the zone, product and channel of the policy current version.",
+        "dimensions": [
+          {
+            "name": "zone",
+            "expr": "zone"
+          },
+          {
+            "name": "product",
+            "expr": "product"
+          },
+          {
+            "name": "channel",
+            "expr": "channel"
+          }
+        ]
+      }
+    }
+  ],
+  "pages": [
+    {
+      "name": "b63f77ec",
+      "displayName": "Untitled page",
+      "layout": [
+        {
+          "widget": {
+            "name": "total_claims",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kavach_claims",
+                  "fields": [
+                    {
+                      "name": "measure(claim_count)",
+                      "expression": "MEASURE(`claim_count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Total Claims"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(claim_count)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "incurred_amount",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kavach_claims",
+                  "fields": [
+                    {
+                      "name": "measure(incurred_amount)",
+                      "expression": "MEASURE(`incurred_amount`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Incurred Amount (INR)"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(incurred_amount)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 0,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "loss_ratio_counter",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kavach_ratios",
+                  "fields": [
+                    {
+                      "name": "measure(loss_ratio)",
+                      "expression": "MEASURE(`loss_ratio`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Loss Ratio"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(loss_ratio)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 0,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "claim_frequency_counter",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kavach_ratios",
+                  "fields": [
+                    {
+                      "name": "measure(claim_frequency)",
+                      "expression": "MEASURE(`claim_frequency`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Claim Frequency (Claims per Policy)"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(claim_frequency)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "loss_ratio_by_zone",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kavach_ratios",
+                  "fields": [
+                    {
+                      "name": "zone",
+                      "expression": "`zone`"
+                    },
+                    {
+                      "name": "measure(loss_ratio)",
+                      "expression": "MEASURE(`loss_ratio`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Loss Ratio by Zone"
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "zone",
+                  "displayName": "zone",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(loss_ratio)",
+                  "displayName": "loss_ratio",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "zone",
+                  "displayName": "zone",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 4,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "loss_ratio_by_product",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kavach_ratios",
+                  "fields": [
+                    {
+                      "name": "product",
+                      "expression": "`product`"
+                    },
+                    {
+                      "name": "measure(loss_ratio)",
+                      "expression": "MEASURE(`loss_ratio`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Loss Ratio by Product"
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "product",
+                  "displayName": "product",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(loss_ratio)",
+                  "displayName": "loss_ratio",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "product",
+                  "displayName": "product",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 3,
+            "width": 4,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "loss_ratio_by_channel",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kavach_ratios",
+                  "fields": [
+                    {
+                      "name": "channel",
+                      "expression": "`channel`"
+                    },
+                    {
+                      "name": "measure(loss_ratio)",
+                      "expression": "MEASURE(`loss_ratio`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Loss Ratio by Channel"
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "channel",
+                  "displayName": "channel",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(loss_ratio)",
+                  "displayName": "loss_ratio",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "channel",
+                  "displayName": "channel",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 3,
+            "width": 4,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "claim_frequency_pivot",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kavach_ratios",
+                  "fields": [
+                    {
+                      "name": "channel",
+                      "expression": "`channel`"
+                    },
+                    {
+                      "name": "product",
+                      "expression": "`product`"
+                    },
+                    {
+                      "name": "measure(claim_frequency)",
+                      "expression": "MEASURE(`claim_frequency`)"
+                    }
+                  ],
+                  "cubeGroupingSets": {
+                    "sets": [
+                      {
+                        "fieldNames": [
+                          "channel"
+                        ]
+                      },
+                      {
+                        "fieldNames": [
+                          "product"
+                        ]
+                      }
+                    ]
+                  },
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "ASC",
+                      "expression": "`channel`"
+                    },
+                    {
+                      "direction": "ASC",
+                      "expression": "`product`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Claim Frequency by Channel and Product"
+              },
+              "version": 4,
+              "widgetType": "pivot",
+              "encodings": {
+                "rows": {
+                  "fields": [
+                    {
+                      "fieldName": "channel",
+                      "scale": {
+                        "type": "categorical"
+                      }
+                    }
+                  ]
+                },
+                "columns": {
+                  "fields": [
+                    {
+                      "fieldName": "product",
+                      "scale": {
+                        "type": "categorical"
+                      }
+                    }
+                  ]
+                },
+                "cells": {
+                  "displayAs": "rows",
+                  "fields": [
+                    {
+                      "fieldName": "measure(claim_frequency)",
+                      "cellType": "text"
+                    }
+                  ]
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 12,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "claims_per_month_by_loss_type",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kavach_claims",
+                  "fields": [
+                    {
+                      "name": "loss_type",
+                      "expression": "`loss_type`"
+                    },
+                    {
+                      "name": "intimation_month",
+                      "expression": "`intimation_month`"
+                    },
+                    {
+                      "name": "measure(claim_count)",
+                      "expression": "MEASURE(`claim_count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Claims Intimated per Month by Loss Type"
+              },
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "intimation_month",
+                  "displayName": "intimation_month",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(claim_count)",
+                  "displayName": "claim_count",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "loss_type",
+                  "displayName": "loss_type",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 13,
+            "width": 8,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "median_days_by_loss_type",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kavach_claims",
+                  "fields": [
+                    {
+                      "name": "loss_type",
+                      "expression": "`loss_type`"
+                    },
+                    {
+                      "name": "measure(median_days_to_settlement)",
+                      "expression": "MEASURE(`median_days_to_settlement`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Median Days Intimation to Settlement by Loss Type"
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "loss_type",
+                  "displayName": "loss_type",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(median_days_to_settlement)",
+                  "displayName": "median_days_to_settlement",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "loss_type",
+                  "displayName": "loss_type",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 13,
+            "width": 4,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "garages_by_estimate_to_approved",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kavach_claims",
+                  "fields": [
+                    {
+                      "name": "measure(avg_estimate_to_approved_ratio)",
+                      "expression": "MEASURE(`avg_estimate_to_approved_ratio`)"
+                    },
+                    {
+                      "name": "garage_name",
+                      "expression": "`garage_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Garages by Avg Estimate-to-Approved Ratio"
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "measure(avg_estimate_to_approved_ratio)",
+                  "displayName": "Avg Estimate-to-Approved Ratio",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "garage_name",
+                  "displayName": "Garage",
+                  "scale": {
+                    "categorySize": {
+                      "number": 10,
+                      "type": "number-of-categories"
+                    },
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 18,
+            "width": 6,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "claims_paid_policy_not_in_force",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kavach_claims",
+                  "fields": [
+                    {
+                      "name": "claim_no",
+                      "expression": "`claim_no`"
+                    },
+                    {
+                      "name": "policy_no",
+                      "expression": "`policy_no`"
+                    },
+                    {
+                      "name": "loss_date",
+                      "expression": "`loss_date`"
+                    },
+                    {
+                      "name": "intimation_date",
+                      "expression": "`intimation_date`"
+                    },
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    },
+                    {
+                      "name": "zone",
+                      "expression": "`zone`"
+                    },
+                    {
+                      "name": "product",
+                      "expression": "`product`"
+                    },
+                    {
+                      "name": "channel",
+                      "expression": "`channel`"
+                    },
+                    {
+                      "name": "measure(approved_or_settled_amount)",
+                      "expression": "MEASURE(`approved_or_settled_amount`)"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "(`status` IN ('Approved', 'Settled')) AND (NOT `policy_in_force_on_loss_date`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Approved or Settled Though Policy Not in Force on Loss Date"
+              },
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "claim_no",
+                    "displayName": "Claim"
+                  },
+                  {
+                    "fieldName": "policy_no",
+                    "displayName": "Policy"
+                  },
+                  {
+                    "fieldName": "loss_date",
+                    "displayName": "Loss Date"
+                  },
+                  {
+                    "fieldName": "intimation_date",
+                    "displayName": "Intimation Date"
+                  },
+                  {
+                    "fieldName": "status"
+                  },
+                  {
+                    "fieldName": "zone"
+                  },
+                  {
+                    "fieldName": "product"
+                  },
+                  {
+                    "fieldName": "channel"
+                  },
+                  {
+                    "fieldName": "measure(approved_or_settled_amount)",
+                    "displayName": "Approved/Settled (INR)"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 18,
+            "width": 6,
+            "height": 7
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "global_filters",
+      "displayName": "Global Filters",
+      "layout": [
+        {
+          "widget": {
+            "name": "zone_filter",
+            "queries": [
+              {
+                "name": "dashboards/01f1f87efd951c37ba2bfea214621f22/datasets/01f1f87fb46f178892035975dfe1513d_zone",
+                "query": {
+                  "datasetName": "kavach_claims",
+                  "fields": [
+                    {
+                      "name": "zone",
+                      "expression": "`zone`"
+                    },
+                    {
+                      "name": "zone_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1f87efd951c37ba2bfea214621f22/datasets/01f1f87fb4ef1887a1ec8fb03dac93cb_zone",
+                "query": {
+                  "datasetName": "kavach_ratios",
+                  "fields": [
+                    {
+                      "name": "zone",
+                      "expression": "`zone`"
+                    },
+                    {
+                      "name": "zone_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Zone",
+                  "fields": []
+                }
+              },
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "zone",
+                    "queryName": "dashboards/01f1f87efd951c37ba2bfea214621f22/datasets/01f1f87fb46f178892035975dfe1513d_zone"
+                  },
+                  {
+                    "fieldName": "zone",
+                    "queryName": "dashboards/01f1f87efd951c37ba2bfea214621f22/datasets/01f1f87fb4ef1887a1ec8fb03dac93cb_zone"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 1,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "product_filter",
+            "queries": [
+              {
+                "name": "dashboards/01f1f87efd951c37ba2bfea214621f22/datasets/01f1f87fb46f178892035975dfe1513d_product",
+                "query": {
+                  "datasetName": "kavach_claims",
+                  "fields": [
+                    {
+                      "name": "product",
+                      "expression": "`product`"
+                    },
+                    {
+                      "name": "product_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1f87efd951c37ba2bfea214621f22/datasets/01f1f87fb4ef1887a1ec8fb03dac93cb_product",
+                "query": {
+                  "datasetName": "kavach_ratios",
+                  "fields": [
+                    {
+                      "name": "product",
+                      "expression": "`product`"
+                    },
+                    {
+                      "name": "product_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Product",
+                  "fields": []
+                }
+              },
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "product",
+                    "queryName": "dashboards/01f1f87efd951c37ba2bfea214621f22/datasets/01f1f87fb46f178892035975dfe1513d_product"
+                  },
+                  {
+                    "fieldName": "product",
+                    "queryName": "dashboards/01f1f87efd951c37ba2bfea214621f22/datasets/01f1f87fb4ef1887a1ec8fb03dac93cb_product"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 1,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "intimation_month_filter",
+            "queries": [
+              {
+                "name": "dashboards/01f1f87efd951c37ba2bfea214621f22/datasets/01f1f87fb46f178892035975dfe1513d_intimation_date",
+                "query": {
+                  "datasetName": "kavach_claims",
+                  "fields": [
+                    {
+                      "name": "intimation_date",
+                      "expression": "`intimation_date`"
+                    },
+                    {
+                      "name": "intimation_date_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": "Month of Intimation"
+              },
+              "widgetType": "filter-date-range-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "intimation_date",
+                    "queryName": "dashboards/01f1f87efd951c37ba2bfea214621f22/datasets/01f1f87fb46f178892035975dfe1513d_intimation_date"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 1,
+            "height": 2
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_GLOBAL_FILTERS",
+      "layoutVersion": "GRID_V1"
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "widgetHeaderAlignment": "ALIGNMENT_UNSPECIFIED"
+    },
+    "applyModeEnabled": false
+  }
+}
